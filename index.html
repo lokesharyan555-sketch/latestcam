@@ -2,160 +2,177 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Advanced Camera App</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Geo Camera Pro</title>
+
 <style>
 body{
-    font-family: Arial;
-    text-align:center;
-    background:#f2f2f2;
-    transition:0.3s;
+    margin:0;
+    font-family:Arial, sans-serif;
+    background:black;
+    overflow:hidden;
 }
-.dark{
-    background:#111;
+
+#cameraView, #photoView{
+    position:absolute;
+    width:100%;
+    height:100%;
+    object-fit:cover;
+}
+
+#photoView{
+    display:none;
+}
+
+.overlay{
+    position:absolute;
+    bottom:0;
+    width:100%;
+    padding:15px;
+    background:linear-gradient(to top, rgba(0,0,0,0.8), transparent);
     color:white;
-}
-video, canvas{
-    width:95%;
-    max-width:400px;
-    border:2px solid black;
-    margin-top:10px;
-}
-button{
-    padding:8px 15px;
-    margin:5px;
     font-size:14px;
 }
-#gallery img{
-    width:100px;
-    margin:5px;
-    border:2px solid gray;
+
+.top-buttons{
+    position:absolute;
+    top:20px;
+    width:100%;
+    display:flex;
+    justify-content:space-between;
+    padding:0 20px;
 }
-.info-box{
+
+.icon-btn{
+    width:45px;
+    height:45px;
+    border-radius:50%;
     background:rgba(0,0,0,0.6);
     color:white;
-    padding:5px;
+    border:2px solid white;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:18px;
+    cursor:pointer;
+}
+
+.capture-btn{
+    position:absolute;
+    bottom:25px;
+    left:50%;
+    transform:translateX(-50%);
+    width:75px;
+    height:75px;
+    border-radius:50%;
+    background:white;
+    border:6px solid rgba(255,255,255,0.5);
+    cursor:pointer;
 }
 </style>
 </head>
+
 <body>
 
-<h2>Advanced Camera with Location</h2>
+<video id="cameraView" autoplay playsinline></video>
+<img id="photoView">
 
-<button onclick="toggleDark()">🌙 Dark Mode</button>
-<button onclick="switchCamera()">🔄 Switch Camera</button>
+<div class="top-buttons">
+    <div class="icon-btn" onclick="switchCamera()">🔄</div>
+    <div class="icon-btn" id="downloadBtn" onclick="downloadImage()" style="display:none;">⬇</div>
+</div>
 
-<br>
-<video id="video" autoplay playsinline></video>
-<br>
+<div class="capture-btn" id="captureBtn" onclick="capturePhoto()"></div>
 
-<button onclick="capturePhoto()">📸 Capture</button>
-<button onclick="downloadImage()">⬇ Download</button>
-
-<canvas id="canvas"></canvas>
-
-<div id="locationInfo">Fetching location...</div>
-<div id="mapLink"></div>
-
-<h3>Gallery</h3>
-<div id="gallery"></div>
+<div class="overlay" id="infoBox">
+Fetching location...
+</div>
 
 <script>
-let latitude="", longitude="", address="", accuracy="";
-let currentStream;
-let useFront = false;
+let stream;
+let useFront=false;
+let latitude="", longitude="", address="";
 
-// Start Camera
 async function startCamera(){
-    if(currentStream){
-        currentStream.getTracks().forEach(track => track.stop());
+    if(stream){
+        stream.getTracks().forEach(track=>track.stop());
     }
-    let stream = await navigator.mediaDevices.getUserMedia({
-        video:{ facingMode: useFront ? "user":"environment" }
+    stream = await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode: useFront?"user":"environment" }
     });
-    currentStream = stream;
-    document.getElementById("video").srcObject = stream;
+    document.getElementById("cameraView").srcObject=stream;
 }
 startCamera();
 
 function switchCamera(){
-    useFront = !useFront;
+    useFront=!useFront;
     startCamera();
 }
 
-// Dark Mode
-function toggleDark(){
-    document.body.classList.toggle("dark");
-}
-
-// Get Location
 if(navigator.geolocation){
-navigator.geolocation.getCurrentPosition(async function(pos){
-    latitude = pos.coords.latitude;
-    longitude = pos.coords.longitude;
-    accuracy = pos.coords.accuracy.toFixed(2) + " meters";
+navigator.geolocation.getCurrentPosition(async pos=>{
+    latitude=pos.coords.latitude;
+    longitude=pos.coords.longitude;
 
-    let res = await fetch(
-    `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-    );
-    let data = await res.json();
-    address = data.display_name;
+    let res=await fetch(
+    `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+    let data=await res.json();
+    address=data.display_name;
 
-    document.getElementById("locationInfo").innerHTML =
-    `<b>Latitude:</b> ${latitude}<br>
-     <b>Longitude:</b> ${longitude}<br>
-     <b>Accuracy:</b> ${accuracy}<br>
-     <b>Address:</b> ${address}`;
-
-    document.getElementById("mapLink").innerHTML =
-    `<a href="https://www.google.com/maps?q=${latitude},${longitude}" target="_blank">
-    📍 Open in Google Maps</a>`;
+    updateInfo();
 });
 }
 
-// Capture Photo
-function capturePhoto(){
-    let video = document.getElementById("video");
-    let canvas = document.getElementById("canvas");
-    let ctx = canvas.getContext("2d");
+function updateInfo(){
+    let now=new Date();
+    let date=now.toLocaleDateString();
+    let time=now.toLocaleTimeString();
 
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    ctx.drawImage(video,0,0);
-
-    let now = new Date();
-    let day = String(now.getDate()).padStart(2,'0');
-    let month = String(now.getMonth()+1).padStart(2,'0');
-    let year = now.getFullYear();
-    let time = now.toLocaleTimeString();
-
-    let dateTime = `${day}-${month}-${year} ${time}`;
-
-    // Watermark Box
-    ctx.fillStyle="rgba(0,0,0,0.6)";
-    ctx.fillRect(5,canvas.height-140,canvas.width-10,135);
-
-    ctx.fillStyle="white";
-    ctx.font="14px Arial";
-
-    ctx.fillText("Company: My Camera App",10,canvas.height-120);
-    ctx.fillText("Lat: "+latitude,10,canvas.height-100);
-    ctx.fillText("Lon: "+longitude,10,canvas.height-80);
-    ctx.fillText("Accuracy: "+accuracy,10,canvas.height-60);
-    ctx.fillText(dateTime,10,canvas.height-40);
-
-    // Add to gallery
-    let img = new Image();
-    img.src = canvas.toDataURL();
-    document.getElementById("gallery").appendChild(img);
+    document.getElementById("infoBox").innerHTML=
+    `📍 ${address}<br>
+     🌍 ${latitude}, ${longitude}<br>
+     🕒 ${date} ${time}`;
 }
 
-// Download
+function capturePhoto(){
+    let video=document.getElementById("cameraView");
+    let canvas=document.createElement("canvas");
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
+    let ctx=canvas.getContext("2d");
+    ctx.drawImage(video,0,0);
+
+    ctx.fillStyle="rgba(0,0,0,0.6)";
+    ctx.fillRect(0,canvas.height-140,canvas.width,140);
+
+    ctx.fillStyle="white";
+    ctx.font="18px Arial";
+    ctx.fillText(address,20,canvas.height-100);
+    ctx.fillText(latitude+", "+longitude,20,canvas.height-70);
+    ctx.fillText(new Date().toLocaleString(),20,canvas.height-40);
+
+    let imgData=canvas.toDataURL();
+    let photo=document.getElementById("photoView");
+    photo.src=imgData;
+
+    document.getElementById("cameraView").style.display="none";
+    photo.style.display="block";
+
+    document.getElementById("captureBtn").style.display="none";
+    document.getElementById("downloadBtn").style.display="flex";
+
+    photo.onclick=()=>{
+        photo.style.display="none";
+        document.getElementById("cameraView").style.display="block";
+        document.getElementById("captureBtn").style.display="block";
+        document.getElementById("downloadBtn").style.display="none";
+    }
+}
+
 function downloadImage(){
-    let canvas = document.getElementById("canvas");
-    let link = document.createElement("a");
-    link.download="photo.png";
-    link.href = canvas.toDataURL();
+    let link=document.createElement("a");
+    link.href=document.getElementById("photoView").src;
+    link.download="GeoCamera.png";
     link.click();
 }
 </script>
